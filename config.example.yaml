@@ -1,0 +1,55 @@
+# Onikan Gateway Core — the routing policy, in LiteLLM config-as-code form.
+#
+# This file renders the same routing policy the house production stack
+# applies through the LiteLLM Admin UI / database (STORE_MODEL_IN_DB=True,
+# see docker-compose.yml). Two ways to run the same policy:
+#   * Production shape: start the compose stack, then create the models,
+#     router settings and virtual keys below through the Admin UI or the
+#     proxy API. Do NOT also mount this file on that stack: two sources of
+#     truth for the model list will diverge silently.
+#   * Standalone shape: point a LiteLLM proxy at this file instead
+#     (litellm --config config.example.yaml) with the provider keys from
+#     .env in the environment, and set store_model_in_db to false.
+#
+# Lines marked LIVE mirror the verified production readback (Dec 6, 2026).
+# Lines marked PATTERN are the documented design, not yet live in
+# production; they are included so the policy is complete and reviewable.
+
+model_list:
+  # LIVE — best-quality group. Consumers see only the name "frontier",
+  # never the provider model ID behind it.
+  - model_name: frontier
+    litellm_params:
+      model: openrouter/anthropic/claude-sonnet-4.5
+      api_key: os.environ/OPENROUTER_API_KEY
+      timeout: 120
+  # LIVE — volume group.
+  - model_name: value
+    litellm_params:
+      model: gemini/gemini-3-flash-preview
+      api_key: os.environ/GEMINI_API_KEY
+      timeout: 60
+  # PATTERN — fallback deployments. Production runs single-deployment
+  # groups today; when a second provider key exists for a group, the
+  # fallback deployment takes a suffixed public name and the router's
+  # fallbacks list (below) points the group at it. The public group name
+  # never changes, so no consumer key changes.
+  # - model_name: frontier-or
+  #   litellm_params:
+  #     model: openrouter/anthropic/claude-sonnet-4.5
+  #     api_key: os.environ/OPENROUTER_API_KEY
+  #     timeout: 120
+
+router_settings:
+  num_retries: 2          # LIVE — ride out a transient provider error
+  allowed_fails: 3        # LIVE — a down deployment cools off instead of eating every request
+  cooldown_time: 30       # default; production sets 60s on frontier, 30s on value per deployment
+  # PATTERN — ordered, deterministic fallbacks: primary first, never
+  # load-balanced across providers.
+  # fallbacks:
+  #   - frontier: ["frontier-or"]
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/DATABASE_URL
+  store_model_in_db: true   # set false when running this file standalone

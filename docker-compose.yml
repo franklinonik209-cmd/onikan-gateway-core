@@ -1,0 +1,57 @@
+# Onikan Gateway Core — deployment scaffolding.
+#
+# Adapted from the official LiteLLM quickstart compose file
+# (BerriAI/litellm, litellm/deploy/docker/docker-compose.quickstart.yml,
+# https://docs.litellm.ai/docs/proxy/docker_quick_start). LiteLLM is
+# third-party software under its own license; this file is our adaptation
+# of their scaffolding, not a claim on their work.
+#
+# Adaptations made by Onikan (all deliberate):
+#   1. Both images pinned by digest (the upstream file ships mutable tags;
+#      its own header instructs pinning before production).
+#   2. Two explicit port binds instead of one variable port line: loopback
+#      always, plus a second bind set by LITELLM_BIND_2 (for example a
+#      tailnet or LAN address). The gateway is never published on a public
+#      interface by this file.
+#   3. restart: unless-stopped on both services, so the gateway survives a
+#      host reboot.
+#   4. Memory limits on both services, to protect co-resident workloads.
+#
+# Compose reads .env from this directory (see .env.example). Keep it:
+# regenerating LITELLM_SALT_KEY makes credentials already stored in the
+# database unreadable.
+services:
+  litellm:
+    image: docker.litellm.ai/berriai/litellm@sha256:11175975a3093e05e92faee2fe2fe3412a3ae2fcaa849eb0fe25d5f0d8bcb2e9
+    restart: unless-stopped
+    mem_limit: 2500m
+    ports:
+      - "127.0.0.1:4000:4000"
+      - "${LITELLM_BIND_2:-127.0.0.1}:4000:4000"
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set it in .env - see .env.example}
+      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:?set it in .env - see .env.example}
+      DATABASE_URL: postgresql://litellm:${POSTGRES_PASSWORD:?set it in .env}@db:5432/litellm
+      STORE_MODEL_IN_DB: "True"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres@sha256:dd2bf3ce2dc83a81674cf7f217fcfd8a5009a4b325dda5b843bfee82a06cff6f
+    restart: unless-stopped
+    mem_limit: 1g
+    environment:
+      POSTGRES_USER: litellm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env - see .env.example}
+      POSTGRES_DB: litellm
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U litellm"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:
