@@ -25,6 +25,10 @@ problem is the hosted product, and it is not in this repository — see
   generation instructions only; there are no real values in this repo.
 - `docs/BOUNDARY.md` — what this release includes, what it deliberately
   excludes, and why.
+- `docs/architecture.html` — [Architecture overview](docs/architecture.html):
+  the whole system on one self-contained page — developers, the proxy,
+  the two model groups, state, and the boundary to the hosted layer.
+  Open it in any browser; it makes no network calls.
 
 ## The routing policy, in short
 
